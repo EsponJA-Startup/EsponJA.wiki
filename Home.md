@@ -3,10 +3,10 @@
 Bem-vindo(a) à wiki técnica do **EsponJÁ**! Este espaço documenta a arquitetura, o modelo de dados, a segurança e os fluxos de negócio da plataforma. O objetivo é que qualquer pessoa nova no time consiga entender o sistema de ponta a ponta sem precisar ler o código-fonte inteiro primeiro.
 
 **Páginas da Wiki:**
-1. [Home / Overview](./00-Home-Overview.md) — você está aqui
-2. [Modelagem de Dados](./01-Modelagem-de-Dados.md)
-3. [Autenticação e Segurança](./02-Autenticacao-e-Seguranca.md)
-4. [Fluxos de Negócio](./03-Fluxos-de-Negocio.md)
+1. Home / Overview — você está aqui
+2. [Modelagem de Dados](01-Modelagem-de-Dados)
+3. [Autenticação e Segurança](02-Autenticacao-e-Seguranca)
+4. [Fluxos de Negócio](03-Fluxos-de-Negocio)
 
 ---
 
@@ -107,4 +107,4 @@ esponja/
 └── docker-compose.yml # Sobe n8n + Postgres do n8n localmente
 ```
 
-Continue para [Modelagem de Dados →](./01-Modelagem-de-Dados.md)
+Continue para [Modelagem de Dados →](01-Modelagem-de-Dados)

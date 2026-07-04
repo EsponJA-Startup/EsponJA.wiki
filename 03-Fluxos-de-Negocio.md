@@ -1,6 +1,6 @@
 # Fluxos de Negócio
 
-← [Voltar para Autenticação e Segurança](./02-Autenticacao-e-Seguranca.md)
+← [Voltar para Autenticação e Segurança](02-Autenticacao-e-Seguranca)
 
 Esta página descreve os três fluxos operacionais mais importantes do EsponJÁ: o **ciclo de vida de um agendamento**, a **automação de e-mail via n8n** e o **chatbot com IA generativa** que cria agendamentos por conversa.
 
@@ -56,7 +56,7 @@ sequenceDiagram
     participant SMTP as Servidor SMTP
     participant U as Usuário
 
-    BE->>N8N: POST /webhook/waitlist-esponja<br/>{ email, phone, first_access_password }
+    BE->>N8N: POST /webhook/waitlist-esponja - email, phone, first_access_password
     activate N8N
     N8N->>N8N: Nó "Webhook Waitlist" recebe o payload
     N8N->>SMTP: Nó "Send Waitlist Email" monta e envia o e-mail
@@ -87,8 +87,8 @@ sequenceDiagram
     U->>FE: Responde ao wizard (serviço, imóvel, pets, CEP, endereço, data, hora)
     FE->>FE: Monta histórico de conversa simulado
     FE->>BE: POST /api/chat { history }
-    BE->>GM: chat.send_message(última mensagem)<br/>tools=[create_booking]
-    GM->>GM: Avalia se todos os<br/>dados necessários foram coletados
+    BE->>GM: chat.send_message com tools=[create_booking]
+    GM->>GM: Avalia se todos os dados necessários foram coletados
     GM->>BE: Chamada de função create_booking(args)
     BE->>DB: INSERT ServiceRequest (status: Pendente)
     DB-->>BE: OK

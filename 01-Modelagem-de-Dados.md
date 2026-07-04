@@ -1,6 +1,6 @@
 # Modelagem de Dados
 
-← [Voltar para Home / Overview](./00-Home-Overview.md)
+← [Voltar para Home / Overview](00-Home-Overview)
 
 Todas as entidades do EsponJÁ são definidas como classes **SQLModel** em `server/app/models.py`. O SQLModel une, na mesma classe, o papel de tabela do banco (SQLAlchemy) e de schema de validação (Pydantic) — por isso os tipos Python (`str`, `bool`, `date`, `Decimal`, `uuid.UUID`) já carregam a validação da API.
 
@@ -154,4 +154,4 @@ Armazena os interessados que ainda não têm conta — capturados pelo formulár
 - `first_access_password`: código de 6 caracteres hexadecimais (`secrets.token_hex(3)`) gerado no momento da inscrição, usado como chave do fluxo de "Primeiro Acesso" (detalhado na página de Segurança).
 - `is_registered`: flag que impede que o mesmo convite seja usado duas vezes.
 
-Continue para [Autenticação e Segurança →](./02-Autenticacao-e-Seguranca.md)
+Continue para [Autenticação e Segurança →](02-Autenticacao-e-Seguranca)

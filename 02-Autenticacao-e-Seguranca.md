@@ -1,6 +1,6 @@
 # Autenticação e Segurança
 
-← [Voltar para Modelagem de Dados](./01-Modelagem-de-Dados.md)
+← [Voltar para Modelagem de Dados](01-Modelagem-de-Dados)
 
 O EsponJÁ não usa um provedor de autenticação de terceiros — a sessão é implementada com **JWT armazenado em cookie `HttpOnly`**, e o cadastro só é possível através de um convite validado da Lista de Espera (fluxo de **"Primeiro Acesso"**, ou *Two-Phase Registration*). Esta página explica os dois fluxos e como o Frontend/Backend impõem controle de acesso por papel (RBAC).
 
@@ -23,15 +23,15 @@ sequenceDiagram
     FE->>BE: POST /api/auth/login
     BE->>BE: bcrypt.checkpw() valida a senha
     BE->>BE: create_access_token() gera JWT (exp: 24h)
-    BE-->>FE: Set-Cookie: access_token<br/>(HttpOnly; Secure; SameSite=Lax)
+    BE-->>FE: Set-Cookie - access_token (HttpOnly, Secure, SameSite=Lax)
 
     Note over FE,BE: Requisições subsequentes
-    FE->>BE: Qualquer chamada a /api/*<br/>(cookie enviado automaticamente pelo navegador)
-    BE->>BE: get_current_user() lê request.cookies["access_token"]<br/>e decodifica com PyJWT
+    FE->>BE: Qualquer chamada a /api/* (cookie enviado automaticamente pelo navegador)
+    BE->>BE: get_current_user le o cookie access_token e decodifica com PyJWT
     BE-->>FE: 200 OK (se válido) ou 401 (se ausente/expirado)
 
     Note over FE: Interceptor global do Axios
-    FE->>FE: Se resposta for 401/403 → limpa estado local<br/>e redireciona para /login
+    FE->>FE: Se resposta for 401 ou 403, limpa estado local e redireciona para login
 ```
 
 Trechos relevantes do código (`server/app/auth.py`):
@@ -81,7 +81,7 @@ sequenceDiagram
     Note over U,DB: Fase 0 — Entrada na Lista de Espera
     U->>FE: Preenche e-mail/telefone (CTA da Landing Page)
     FE->>BE: POST /api/waitlist
-    BE->>DB: INSERT Waitlist<br/>(first_access_password gerado com secrets.token_hex(3))
+    BE->>DB: INSERT Waitlist (first_access_password gerado com secrets.token_hex)
     BE->>N8N: POST /webhook/waitlist-esponja
     N8N-->>U: E-mail com o código de confirmação
 
@@ -95,7 +95,7 @@ sequenceDiagram
     Note over U,DB: Fase 2 — Registro Restrito
     FE->>U: Redireciona para /register (dados pré-preenchidos)
     U->>FE: Completa nome, senha, especialidade (se provider)
-    FE->>BE: POST /api/auth/register<br/>(+ waitlist_id + first_access_password)
+    FE->>BE: POST /api/auth/register (com waitlist_id e first_access_password)
     BE->>DB: Revalida Waitlist (id + código + e-mail + is_registered)
     BE->>DB: Cria Client ou Professional (senha com hash bcrypt)
     BE->>DB: UPDATE Waitlist SET is_registered = true
@@ -163,4 +163,4 @@ Resumo das permissões por recurso:
 | Ver lista de `Client` | ❌ | ❌ | ✅ |
 | Usar o Chatbot (`/api/chat`) | ✅ | ❌ | ❌ |
 
-Continue para [Fluxos de Negócio →](./03-Fluxos-de-Negocio.md)
+Continue para [Fluxos de Negócio →](03-Fluxos-de-Negocio)
