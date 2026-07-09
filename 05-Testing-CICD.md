@@ -20,3 +20,5 @@ On the backend, tests reside in `server/tests/`. We use **Pytest** as our testin
 ## Continuous Integration (CI/CD with GitHub Actions)
 
 We have an automated pipeline configured in `.github/workflows/test.yml`. Whenever a Pull Request is opened or updated on the `main` branch, GitHub Actions spins up a clean environment (Node.js and Python) and runs all frontend and backend tests.
+
+Continue to **[Metrics Code Quality→](06-Metrics-Code-Quality)**
