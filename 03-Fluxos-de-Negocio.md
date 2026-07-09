@@ -1,112 +1,144 @@
-# Fluxos de Negócio
+# Business Workflows
 
-← [Voltar para Autenticação e Segurança](02-Autenticacao-e-Seguranca)
+← [Back to Authentication and Security](02-Authentication-and-Security)
 
-Esta página descreve os três fluxos operacionais mais importantes do EsponJÁ: o **ciclo de vida de um agendamento**, a **automação de e-mail via n8n** e o **chatbot com IA generativa** que cria agendamentos por conversa.
+This page describes the three most important operational workflows in EsponJÁ: the **service request lifecycle**, **email automation through n8n**, and the **generative AI chatbot** that creates bookings through conversation.
 
-## 1. Fluxo de Agendamento (`ServiceRequest`)
+## 1. Service Request Workflow (`ServiceRequest`)
 
-Um pedido de serviço pode nascer de duas formas: pelo formulário estruturado (`ServiceRequest.jsx`, acessado a partir do dashboard do cliente) ou pelo Chatbot (seção 3 desta página). Em ambos os casos, ele entra no sistema com `status = "Pendente"`.
+A service request can be created in two ways: through the structured form (`ServiceRequest.jsx`, accessed from the customer dashboard) or through the Chatbot (Section 3 of this page). In both cases, the request enters the system with `status = "Pending"`.
 
 ```mermaid
 flowchart TD
-    A["Cliente cria ServiceRequest<br/>(formulário ou chatbot)"] -->|"status: Pendente"| B{"Profissional específico<br/>foi pré-selecionado?"}
-    B -- Não --> C["Fica visível para todos<br/>os prestadores como 'Pendente'"]
-    B -- "Sim (agendamento direto)" --> C
+    A["Customer creates ServiceRequest<br/>(form or chatbot)"] -->|"status: Pending"| B{"Was a specific<br/>professional pre-selected?"}
+    B -- No --> C["Visible to all providers<br/>as 'Pending'"]
+    B -- "Yes (direct booking)" --> C
 
-    C --> D{"Prestador decide"}
-    D -- Aceita --> E["status: Em Andamento<br/>professional_id atribuído"]
-    D -- Recusa --> F["Cria ServiceRequestRejection<br/>(some da lista deste prestador)"]
+    C --> D{"Provider decides"}
+    D -- Accept --> E["status: In Progress<br/>professional_id assigned"]
+    D -- Reject --> F["Creates ServiceRequestRejection<br/>(removed from this provider's queue)"]
     F --> C
 
-    E --> G{"Alguma parte quer<br/>mudar data/hora?"}
-    G -- "Sim (com +24h de antecedência)" --> H["Cria ServiceRescheduleProposal<br/>status: Pendente"]
-    H --> I{"Outra parte responde"}
-    I -- Aceita --> J["Atualiza scheduled_date/time<br/>Proposal → Aceito"]
-    I -- Recusa --> K["Proposal → Recusado"]
+    E --> G{"Does either party want<br/>to change the date/time?"}
+    G -- "Yes (at least 24 hours in advance)" --> H["Creates ServiceRescheduleProposal<br/>status: Pending"]
+    H --> I{"Other party responds"}
+    I -- Accept --> J["Updates scheduled_date/time<br/>Proposal → Accepted"]
+    I -- Reject --> K["Proposal → Rejected"]
     J --> E
     K --> E
 
-    E --> M{"Cliente ou prestador cancela<br/>(com +24h de antecedência)?"}
-    M -- Sim --> N["status: Cancelado"]
+    E --> M{"Customer or provider cancels<br/>(at least 24 hours in advance)?"}
+    M -- Yes --> N["status: Cancelled"]
 
-    E --> O["Serviço é realizado"]
-    O --> P["Admin marca status: Concluído<br/>(via AdminDashboard)"]
+    E --> O["Service is completed"]
+    O --> P["Admin marks status as Completed<br/>(via AdminDashboard)"]
 ```
 
-### Regras de negócio importantes
+### Important Business Rules
 
-- **Aceitar** (`PATCH /api/service-requests/{id}` com `status="Em Andamento"` e `professional_id=self`) só é permitido se o pedido ainda estiver `Pendente` e sem profissional atribuído (ou já atribuído ao próprio profissional que está aceitando).
-- **Recusar** (`POST /api/service-requests/{id}/reject`) não apaga nem cancela o pedido — apenas registra uma `ServiceRequestRejection`, para que aquele profissional específico deixe de vê-lo, enquanto ele continua disponível para os demais.
-- **Reagendar** (`POST /api/service-requests/{id}/reschedule-proposals`) e **Cancelar** (`POST /api/service-requests/{id}/cancel`) só são aceitos se faltarem **pelo menos 24 horas** para o horário agendado — regra aplicada tanto na proposta quanto na aceitação/cancelamento, para proteger a outra parte de mudanças de última hora.
-- Só pode existir **uma proposta de reagendamento pendente por vez** por `ServiceRequest`; e a parte que propôs não pode aceitar a própria proposta (isso é validado no backend, não só escondido na UI).
-- A transição para `Concluído` é hoje **manual**, feita pelo Admin no `AdminDashboard.jsx` — não há (ainda) um gatilho automático baseado na data/hora do serviço.
+- **Accepting** (`PATCH /api/service-requests/{id}` with `status="In Progress"` and `professional_id=self`) is only allowed if the request is still `Pending` and has no assigned professional (or is already assigned to the professional attempting to accept it).
+- **Rejecting** (`POST /api/service-requests/{id}/reject`) does not delete or cancel the request. Instead, it creates a `ServiceRequestRejection`, removing the request only from the rejecting provider's queue while keeping it available to all other providers.
+- **Rescheduling** (`POST /api/service-requests/{id}/reschedule-proposals`) and **Cancelling** (`POST /api/service-requests/{id}/cancel`) are only allowed if there are **at least 24 hours** before the scheduled service. This rule is enforced both when creating proposals and when accepting or cancelling them, protecting both parties from last-minute changes.
+- Only **one pending rescheduling proposal** may exist at a time for a given `ServiceRequest`, and the party that created the proposal cannot accept it themselves. These rules are enforced in the backend, not merely hidden in the UI.
+- Transitioning a request to `Completed` is currently **a manual process**, performed by an administrator through `AdminDashboard.jsx`. There is not yet an automatic trigger based on the scheduled service date and time.
 
-## 2. Integração com n8n
+---
 
-O n8n roda localmente via `docker-compose.yml` (um container para o motor de automação e outro Postgres dedicado só para o estado interno do n8n — **não é o mesmo banco de dados da aplicação**). O workflow exportado em `n8n_workflows/automation_esponja.json` tem hoje dois nós:
+## 2. n8n Integration
 
-1. **Webhook Waitlist** — escuta `POST /webhook/waitlist-esponja`.
-2. **Send Waitlist Email** — monta e envia, via SMTP, um e-mail contendo o `first_access_password` recebido no corpo da requisição.
+n8n runs locally through `docker-compose.yml`, using one container for the automation engine and a separate PostgreSQL instance dedicated exclusively to n8n's internal state—it is **not the same database used by the application**.
+
+The workflow exported in `n8n_workflows/automation_esponja.json` currently contains two nodes:
+
+1. **Webhook Waitlist** — listens for `POST /webhook/waitlist-esponja`.
+2. **Send Waitlist Email** — builds and sends, via SMTP, an email containing the `first_access_password` received in the request payload.
 
 ```mermaid
 sequenceDiagram
     participant BE as Backend (FastAPI)
-    participant N8N as n8n (container Docker)
-    participant SMTP as Servidor SMTP
-    participant U as Usuário
+    participant N8N as n8n (Docker Container)
+    participant SMTP as SMTP Server
+    participant U as User
 
     BE->>N8N: POST /webhook/waitlist-esponja - email, phone, first_access_password
     activate N8N
-    N8N->>N8N: Nó "Webhook Waitlist" recebe o payload
-    N8N->>SMTP: Nó "Send Waitlist Email" monta e envia o e-mail
-    SMTP-->>U: E-mail com o código de confirmação
+    N8N->>N8N: "Webhook Waitlist" node receives the payload
+    N8N->>SMTP: "Send Waitlist Email" node builds and sends the email
+    SMTP-->>U: Email containing the confirmation code
     deactivate N8N
 ```
 
-No backend, essa chamada acontece dentro de `join_waitlist` (`server/main.py`), de forma assíncrona com `httpx.AsyncClient`, e é resiliente a falhas: se o n8n estiver fora do ar, a inscrição na lista de espera **não é revertida** — o erro é apenas logado (`logging.error`), garantindo que uma automação de e-mail indisponível não quebre a experiência principal do usuário.
+On the backend, this request is executed inside `join_waitlist` (`server/main.py`) using `httpx.AsyncClient`.
 
-> **Nota para desenvolvedores:** o código de `register()` também tenta disparar um segundo webhook, em `/webhook/registro-esponja`, para notificar a criação de conta. Esse endpoint **ainda não existe** no workflow exportado em `n8n_workflows/automation_esponja.json` — hoje ele resulta em uma falha silenciosa (capturada por um `try/except` genérico e apenas impressa no console). Se seu time depende desse e-mail de boas-vindas, vale criar esse segundo nó de Webhook no n8n.
+The implementation is intentionally resilient: if n8n is unavailable, the waitlist registration **is not rolled back**. Instead, the error is simply logged (`logging.error`), ensuring that an unavailable email automation service does not interrupt the primary user experience.
 
-Para rodar localmente: suba os containers com `docker-compose up -d`, acesse `http://localhost:5678` (usuário/senha definidos em `docker-compose.yml`), importe o JSON do workflow, configure a credencial SMTP no nó de e-mail e publique o workflow.
+> **Developer note:** the `register()` endpoint also attempts to trigger a second webhook (`/webhook/registro-esponja`) intended to notify users when their account is successfully created. This endpoint **does not yet exist** in the exported workflow (`n8n_workflows/automation_esponja.json`), so it currently results in a silent failure (caught by a generic `try/except` block and printed to the console). If your team depends on a welcome email, consider adding this second Webhook node to the n8n workflow.
 
-## 3. Chatbot de Agendamento com IA (Gemini Function Calling)
+To run n8n locally:
 
-O chatbot (`Chatbot.jsx`) é um **wizard guiado por botões**, não um chat de texto livre — o objetivo é coletar de forma estruturada as 9 informações necessárias para um agendamento (tipo de serviço, tipo de imóvel, quartos, banheiros, pets, CEP, endereço, data e hora), com validações no meio do caminho (ex.: regex de CEP).
+1. Start the containers with `docker-compose up -d`.
+2. Open `http://localhost:5678` (credentials are defined in `docker-compose.yml`).
+3. Import the exported workflow JSON.
+4. Configure the SMTP credentials in the email node.
+5. Activate the workflow.
 
-O que torna esse fluxo "inteligente" é o que acontece **depois** que o wizard termina: em vez de o Frontend chamar diretamente `POST /api/service-requests`, ele monta um **histórico de conversa simulado** (as perguntas e respostas do wizard, reescritas como turnos de diálogo) e envia tudo para `POST /api/chat`. É o **Gemini** quem decide, a partir desse histórico, chamar a função `create_booking` — e é essa chamada de função que efetivamente grava o agendamento no banco.
+---
+
+## 3. AI Booking Chatbot (Gemini Function Calling)
+
+The chatbot (`Chatbot.jsx`) is a **button-driven wizard**, not a free-form text chat.
+
+Its purpose is to collect the nine pieces of information required to create a booking in a structured way:
+
+- Service type
+- Property type
+- Number of bedrooms
+- Number of bathrooms
+- Pets
+- ZIP code
+- Address
+- Date
+- Time
+
+Input validation is performed throughout the process (for example, ZIP code validation using regular expressions).
+
+What makes this workflow "intelligent" happens **after** the wizard finishes.
+
+Instead of calling `POST /api/service-requests` directly, the frontend builds a **simulated conversation history** by rewriting the wizard questions and user responses as dialogue turns. This conversation is then sent to `POST /api/chat`.
+
+From that conversation history, **Gemini** decides whether to invoke the `create_booking` function. It is this function call—not the frontend—that actually creates the booking in the database.
 
 ```mermaid
 sequenceDiagram
-    participant U as Cliente
+    participant U as Customer
     participant FE as Chatbot.jsx
     participant BE as POST /api/chat
     participant GM as Gemini (gemini-2.5-flash)
     participant DB as PostgreSQL
 
-    U->>FE: Responde ao wizard (serviço, imóvel, pets, CEP, endereço, data, hora)
-    FE->>FE: Monta histórico de conversa simulado
+    U->>FE: Completes the wizard (service, property, pets, ZIP code, address, date, time)
+    FE->>FE: Builds simulated conversation history
     FE->>BE: POST /api/chat { history }
-    BE->>GM: chat.send_message com tools=[create_booking]
-    GM->>GM: Avalia se todos os dados necessários foram coletados
-    GM->>BE: Chamada de função create_booking(args)
-    BE->>DB: INSERT ServiceRequest (status: Pendente)
+    BE->>GM: chat.send_message with tools=[create_booking]
+    GM->>GM: Determines whether all required information has been collected
+    GM->>BE: Function call create_booking(args)
+    BE->>DB: INSERT ServiceRequest (status: Pending)
     DB-->>BE: OK
-    BE-->>GM: Retorno da função (texto de sucesso)
-    GM-->>BE: Resposta final em linguagem natural
+    BE-->>GM: Function result (success message)
+    GM-->>BE: Final natural-language response
     BE-->>FE: { reply, booked: true }
-    FE-->>U: Mostra a confirmação + botão "Nova Reserva"
+    FE-->>U: Displays confirmation and a "New Booking" button
 ```
 
-### Como o Function Calling é implementado (`server/app/utils/chatbot.py`)
+### How Function Calling Is Implemented (`server/app/utils/chatbot.py`)
 
-O backend define uma função Python comum, com type hints e docstring — o SDK `google-genai` a converte automaticamente em uma *tool* que o modelo pode invocar:
+The backend defines a regular Python function with type hints and a docstring. The `google-genai` SDK automatically converts it into a callable *tool* for the language model.
 
 ```python
 def create_booking(service_type: str, home_type: str, bedrooms: str, bathrooms: str,
                     has_pets: bool, cep: str, address: str,
                     scheduled_date: str, scheduled_time: str) -> str:
-    """Cria um agendamento de serviço na plataforma EsponJÁ e retorna sucesso ou erro."""
+    """Creates a service booking on the EsponJÁ platform and returns success or failure."""
     request = ServiceRequest(
         client_id=uuid.UUID(client_id),
         service_type=service_type,
@@ -122,14 +154,25 @@ def create_booking(service_type: str, home_type: str, bedrooms: str, bathrooms: 
     db_session.add(request)
     db_session.commit()
     booking_created["status"] = True
-    return "Agendamento criado com sucesso!"
+    return "Booking created successfully!"
 ```
 
-Essa função é passada para o modelo via `config=types.GenerateContentConfig(tools=[create_booking], ...)`. Um `SYSTEM_INSTRUCTION` guia o comportamento do Gemini: ele deve coletar as 9 informações fazendo no máximo duas perguntas por vez e **só então** chamar `create_booking` — o próprio SDK do Gemini executa a função automaticamente quando o modelo decide chamá-la, e injeta o resultado de volta na conversa antes de gerar a resposta final em texto.
+The function is supplied to Gemini through:
 
-Pontos importantes desse desenho:
+```python
+config=types.GenerateContentConfig(
+    tools=[create_booking],
+    ...
+)
+```
 
-- **O modelo nunca toca o banco diretamente.** A única "ação" que o Gemini pode de fato executar é chamar essa função específica, com argumentos tipados — ele não gera SQL nem tem acesso irrestrito à sessão do banco.
-- **`booking_created["status"]`** é um dicionário mutável usado como flag de fechamento (closure) para sinalizar ao restante do backend que a função foi executada com sucesso, permitindo que a resposta da API inclua `"booked": true` e o Frontend saiba que deve travar o wizard e oferecer "Nova Reserva".
-- O agendamento criado por essa via entra no sistema exatamente como qualquer outro: `status = "Pendente"`, sem `professional_id`, seguindo o mesmo fluxo de aceite/recusa descrito na Seção 1.
-- O endpoint `/api/chat` é restrito a usuários com `role == "customer"` — se um provider ou visitante não logado tentar usá-lo, recebe uma mensagem informativa em vez de erro técnico. Um visitante deslogado, inclusive, já vê o campo de input do chatbot desabilitado no Frontend (`isCustomer` em `Chatbot.jsx`).
+A `SYSTEM_INSTRUCTION` guides Gemini's behavior: it must collect the required nine pieces of information by asking at most two questions at a time, and **only then** invoke `create_booking`.
+
+When the model decides to call the function, the Gemini SDK automatically executes it, injects its result back into the conversation, and only then generates the final natural-language response.
+
+### Important Design Considerations
+
+- **The language model never interacts directly with the database.** The only action Gemini can perform is calling this specific typed function. It does not generate SQL nor does it have unrestricted access to the database session.
+- **`booking_created["status"]`** is a mutable dictionary used as a closure flag, allowing the backend to determine whether the function executed successfully. This enables the API to return `"booked": true`, allowing the frontend to lock the wizard and present the **New Booking** option.
+- Bookings created through the chatbot enter the system exactly like manually created bookings: they start with `status = "Pending"`, have no assigned `professional_id`, and follow the same acceptance and rejection workflow described in Section 1.
+- The `/api/chat` endpoint is restricted to users whose role is `customer`. If a provider or an unauthenticated visitor attempts to use it, the application returns an informative message instead of a technical error. On the frontend, unauthenticated visitors already see the chatbot input disabled through the `isCustomer` check in `Chatbot.jsx`.
