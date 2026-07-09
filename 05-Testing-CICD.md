@@ -1,8 +1,3 @@
-***
-
-### File: `05-Testing-CICD.md`
-
-```markdown
 # Automated Testing and CI/CD
 
 To ensure our marketplace continues to work securely as new features are added, we implemented a culture of automated testing and Continuous Integration (CI).
