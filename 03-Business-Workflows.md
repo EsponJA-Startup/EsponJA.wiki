@@ -176,3 +176,5 @@ When the model decides to call the function, the Gemini SDK automatically execut
 - **`booking_created["status"]`** is a mutable dictionary used as a closure flag, allowing the backend to determine whether the function executed successfully. This enables the API to return `"booked": true`, allowing the frontend to lock the wizard and present the **New Booking** option.
 - Bookings created through the chatbot enter the system exactly like manually created bookings: they start with `status = "Pending"`, have no assigned `professional_id`, and follow the same acceptance and rejection workflow described in Section 1.
 - The `/api/chat` endpoint is restricted to users whose role is `customer`. If a provider or an unauthenticated visitor attempts to use it, the application returns an informative message instead of a technical error. On the frontend, unauthenticated visitors already see the chatbot input disabled through the `isCustomer` check in `Chatbot.jsx`.
+
+Continue to **[Backend Architecture →](04-Backend-Architecture)**
